@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: 'https://multi-vendor-api-6lsu.onrender.com/api' });
+const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api' });
 
 api.interceptors.request.use(config => {
   const token = localStorage.getItem('access');
@@ -15,7 +15,7 @@ api.interceptors.response.use(
       const refresh = localStorage.getItem('refresh');
       if (refresh) {
         try {
-          const r = await axios.post('https://multi-vendor-api-6lsu.onrender.com/api/auth/refresh/', { refresh });
+          const r = await axios.post('http://127.0.0.1:8000/api/auth/refresh/', { refresh });
           localStorage.setItem('access', r.data.access);
           err.config.headers.Authorization = `Bearer ${r.data.access}`;
           return api(err.config);
