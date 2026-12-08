@@ -3,6 +3,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from .models import User
 from .serializers import RegisterSerializer, UserSerializer
+from .permissions import IsAdmin
+
 
 class RegisterView(generics.CreateAPIView):
     queryset         = User.objects.all()
@@ -46,5 +48,5 @@ class MeView(APIView):
 class UserListView(generics.ListAPIView):
     queryset = User.objects.all().order_by('-id')
     serializer_class = UserSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAdmin]
 

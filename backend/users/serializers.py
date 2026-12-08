@@ -8,6 +8,14 @@ class RegisterSerializer(serializers.ModelSerializer):
         model  = User
         fields = ['id', 'username', 'email', 'password', 'role', 'phone']
 
+    def validate_role(self, value):
+        allowed = ['customer', 'vendor']
+        if value not in allowed:
+            raise serializers.ValidationError(
+                "You can only register as 'customer' or 'vendor'."
+            )
+        return value
+
     def create(self, validated_data):
         user = User.objects.create_user(
             email    = validated_data['email'],
