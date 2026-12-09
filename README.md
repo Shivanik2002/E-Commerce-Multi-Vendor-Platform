@@ -103,6 +103,11 @@ venv\Scripts\activate
 # Install required packages
 pip install -r requirements.txt
 
+# Configure environment variables (copy template and generate a SECRET_KEY)
+cp .env.example .env
+# Generate a random key and paste it into SECRET_KEY= inside .env:
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+
 # Run migrations to generate database tables
 python manage.py makemigrations users vendors products orders dashboard
 python manage.py migrate
