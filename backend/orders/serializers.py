@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 from .models import Order, OrderItem
 from products.models import Product
@@ -21,21 +22,54 @@ class OrderCreateSerializer(serializers.Serializer):
     items   = OrderItemCreateSerializer(many=True)
     address = serializers.CharField()
 
+    def validate_items(self, value):
+        if not value:
+            raise serializers.ValidationError("Order must contain at least one item.")
+        return value
+
     def create(self, validated_data):
-        customer = self.context['request'].user
+        customer   = self.context['request'].user
         items_data = validated_data.pop('items')
-        total = 0
-        item_objects = []
-        for item in items_data:
-            product = Product.objects.get(id=item['product_id'])
-            subtotal = product.price * item['quantity']
-            total += subtotal
-            item_objects.append({'product': product, 'quantity': item['quantity'], 'price': product.price})
-        order = Order.objects.create(customer=customer, total_amount=total, address=validated_data['address'])
-        for i in item_objects:
-            OrderItem.objects.create(order=order, **i)
-            i['product'].stock -= i['quantity']
-            i['product'].save()
+
+        with transaction.atomic():                                   # B2: all-or-nothing
+            order = Order.objects.create(
+                customer=customer,
+                total_amount=0,
+                address=validated_data['address'],
+            )
+            total = 0
+            for item in items_data:
+                product_id = item['product_id']
+                quantity   = item['quantity']
+
+                # B3: invalid / inactive product -> clean 400, not a 500
+                try:
+                    product = Product.objects.select_for_update().get(
+                        id=product_id, is_active=True
+                    )
+                except Product.DoesNotExist:
+                    raise serializers.ValidationError(
+                        {"items": f"Invalid or inactive product_id: {product_id}"}
+                    )
+
+                # B1: stock check BEFORE changing anything
+                if product.stock < quantity:
+                    raise serializers.ValidationError(
+                        {"items": f"Not enough stock for '{product.name}'. "
+                                  f"Available: {product.stock}, requested: {quantity}."}
+                    )
+
+                OrderItem.objects.create(
+                    order=order, product=product,
+                    quantity=quantity, price=product.price,
+                )
+                product.stock -= quantity
+                product.save()
+                total += product.price * quantity
+
+            order.total_amount = total                               # total computed server-side
+            order.save()
+
         return order
 
 class OrderSerializer(serializers.ModelSerializer):
