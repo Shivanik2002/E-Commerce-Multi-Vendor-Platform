@@ -45,7 +45,7 @@ class OrderCreateSerializer(serializers.Serializer):
                 # B3: invalid / inactive product -> clean 400, not a 500
                 try:
                     product = Product.objects.select_for_update().get(
-                        id=product_id, is_active=True
+                        id=product_id, is_active=True, vendor__is_approved=True
                     )
                 except Product.DoesNotExist:
                     raise serializers.ValidationError(

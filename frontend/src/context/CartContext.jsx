@@ -15,7 +15,11 @@ export function CartProvider({ children }) {
   const addToCart = (product) => {
     setCart(prev => {
       const exists = prev.find(i => i.id === product.id);
-      if (exists) return prev.map(i => i.id === product.id ? { ...i, qty: i.qty + 1 } : i);
+      if (exists) {
+        const nextQty = Math.min(exists.qty + 1, product.stock);
+        return prev.map(i => i.id === product.id ? { ...i, qty: nextQty } : i);
+      }
+      if (product.stock < 1) return prev;
       return [...prev, { ...product, qty: 1 }];
     });
   };
@@ -24,7 +28,7 @@ export function CartProvider({ children }) {
 
   const updateQty = (id, qty) => {
     if (qty < 1) return removeFromCart(id);
-    setCart(prev => prev.map(i => i.id === id ? { ...i, qty } : i));
+    setCart(prev => prev.map(i => i.id === id ? { ...i, qty: Math.min(qty, i.stock) } : i));
   };
 
   const clearCart = () => setCart([]);

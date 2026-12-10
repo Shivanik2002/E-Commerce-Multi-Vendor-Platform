@@ -1,4 +1,6 @@
-from rest_framework import viewsets, permissions
+from rest_framework import viewsets, permissions, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
 from .models import Product, Category, ProductImage
 from .serializers import ProductSerializer, CategorySerializer
 from users.permissions import IsAdminOrReadOnly
@@ -15,6 +17,7 @@ class IsVendorOrReadOnly(permissions.BasePermission):
             return True
         return obj.vendor.user == request.user
 
+
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class   = ProductSerializer
     permission_classes = [IsVendorOrReadOnly]
@@ -24,7 +27,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         if user.is_authenticated and user.role == 'vendor':
             qs = Product.objects.filter(vendor__user=user)
         else:
-            qs = Product.objects.filter(is_active=True)
+            qs = Product.objects.filter(is_active=True, vendor__is_approved=True)
         
         qs = qs.order_by('-created_at')
         search   = self.request.query_params.get('search')
@@ -53,6 +56,38 @@ class ProductViewSet(viewsets.ModelViewSet):
                 product=product,
                 image=image
             )
+
+    @action(detail=True, methods=['post'], url_path='add-image')
+    def add_image(self, request, pk=None):
+        product = self.get_object()
+        image = request.FILES.get('image')
+        if not image:
+            return Response({'detail': 'No image provided.'}, status=status.HTTP_400_BAD_REQUEST)
+        img = ProductImage.objects.create(product=product, image=image)
+        return Response({'id': img.id}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['delete'], url_path='images/(?P<image_id>[^/.]+)')
+    def delete_image(self, request, pk=None, image_id=None):
+        product = self.get_object()
+        try:
+            img = product.images.get(id=image_id)
+        except ProductImage.DoesNotExist:
+            return Response({'detail': 'Image not found.'}, status=status.HTTP_404_NOT_FOUND)
+        img.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['patch'], url_path='images/(?P<image_id>[^/.]+)/primary')
+    def set_primary(self, request, pk=None, image_id=None):
+        product = self.get_object()
+        try:
+            img = product.images.get(id=image_id)
+        except ProductImage.DoesNotExist:
+            return Response({'detail': 'Image not found.'}, status=status.HTTP_404_NOT_FOUND)
+        product.images.update(is_primary=False)
+        img.is_primary = True
+        img.save()
+        return Response({'id': img.id, 'is_primary': True})
+
 
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset           = Category.objects.all()
