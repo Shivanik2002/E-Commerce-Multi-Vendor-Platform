@@ -1,10 +1,11 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions
+from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from users.models import User
 from products.models import Product
-from orders.models import Order
-from django.db.models import Sum
+from orders.models import Order, OrderItem
+
 
 class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -22,7 +23,13 @@ class DashboardStatsView(APIView):
             )
             products = Product.objects.filter(vendor=vendor)
             orders   = Order.objects.filter(items__product__vendor=vendor).distinct()
-            revenue  = orders.filter(status='delivered').aggregate(t=Sum('total_amount'))['t'] or 0
+            revenue  = OrderItem.objects.filter(
+                product__vendor=vendor,
+                order__status='delivered',
+            ).aggregate(
+                t=Sum(ExpressionWrapper(F('quantity') * F('price'), output_field=DecimalField()))
+            )['t'] or 0
+
             return Response({
                 'products': products.count(),
                 'orders':   orders.count(),
@@ -33,12 +40,12 @@ class DashboardStatsView(APIView):
         if user.role == 'admin':
             revenue = Order.objects.filter(status='delivered').aggregate(t=Sum('total_amount'))['t'] or 0
             return Response({
-                'users':     User.objects.count(),
-                'vendors':   User.objects.filter(role='vendor').count(),
-                'customers': User.objects.filter(role='customer').count(),
-                'products':  Product.objects.count(),
-                'orders':    Order.objects.count(),
-                'revenue':   revenue,
+                'users':          User.objects.count(),
+                'vendors':        User.objects.filter(role='vendor').count(),
+                'customers':      User.objects.filter(role='customer').count(),
+                'products':       Product.objects.count(),
+                'orders':         Order.objects.count(),
+                'revenue':        revenue,
                 'pending_orders': Order.objects.filter(status='pending').count(),
             })
 
@@ -48,5 +55,5 @@ class DashboardStatsView(APIView):
             'orders':    orders.count(),
             'pending':   orders.filter(status='pending').count(),
             'delivered': orders.filter(status='delivered').count(),
-            'spent':     orders.aggregate(t=Sum('total_amount'))['t'] or 0,
+            'spent':     orders.exclude(status='cancelled').aggregate(t=Sum('total_amount'))['t'] or 0,
         })

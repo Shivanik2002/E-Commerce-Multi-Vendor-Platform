@@ -1,6 +1,8 @@
 from rest_framework import viewsets, generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from django.db import transaction
+from products.models import Product
 from .models import Order
 from .serializers import OrderSerializer, OrderCreateSerializer, OrderStatusSerializer
 
@@ -52,7 +54,6 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def update_status(self, request, pk=None):
-
         if request.user.role not in ['admin', 'vendor']:
             return Response(
                 {'detail': 'Permission denied'},
@@ -60,14 +61,20 @@ class OrderViewSet(viewsets.ModelViewSet):
             )
 
         order = self.get_object()
-
         serializer = OrderStatusSerializer(
             order,
             data=request.data,
             partial=True
         )
-
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        new_status = serializer.validated_data.get('status')
+
+        with transaction.atomic():
+            if new_status == 'cancelled' and order.status != 'cancelled':
+                for item in order.items.select_related('product'):
+                    product = Product.objects.select_for_update().get(id=item.product_id)
+                    product.stock += item.quantity
+                    product.save()
+            serializer.save()
 
         return Response(serializer.data)

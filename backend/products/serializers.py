@@ -26,7 +26,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ['id','name','description','price','stock','category','category_name',
+        fields = ['id','name','description','price','stock','is_active','category','category_name',
                   'vendor','vendor_name','images','created_at']
 
         read_only_fields = ['vendor','vendor_name','category_name','created_at']

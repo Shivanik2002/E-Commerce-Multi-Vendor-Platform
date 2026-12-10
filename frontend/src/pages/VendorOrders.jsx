@@ -15,7 +15,7 @@ export default function VendorOrders() {
   useEffect(() => { load(); }, []);
 
   const updateStatus = async (id, status) => {
-    await api.patch(`/orders/${id}/`, { status });
+    await api.patch(`/orders/${id}/update_status/`, { status });
     load();
   };
 
@@ -71,11 +71,18 @@ export default function VendorOrders() {
                     <td style={{fontWeight:600}}>₹{parseFloat(o.total_amount).toLocaleString()}</td>
                     <td><span className={`badge ${STATUS_CLASS[o.status]}`}>{o.status}</span></td>
                     <td>
-                      {NEXT_STATUS[o.status] && (
-                        <button className="btn btn-primary btn-sm" onClick={() => updateStatus(o.id, NEXT_STATUS[o.status])}>
-                          Mark {NEXT_STATUS[o.status]}
-                        </button>
-                      )}
+                      <div className="flex-gap">
+                        {NEXT_STATUS[o.status] && (
+                          <button className="btn btn-primary btn-sm" onClick={() => updateStatus(o.id, NEXT_STATUS[o.status])}>
+                            Mark {NEXT_STATUS[o.status]}
+                          </button>
+                        )}
+                        {o.status !== 'delivered' && o.status !== 'cancelled' && (
+                          <button className="btn btn-danger btn-sm" onClick={() => updateStatus(o.id, 'cancelled')}>
+                            Cancel
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

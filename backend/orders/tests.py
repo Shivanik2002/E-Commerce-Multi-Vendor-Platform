@@ -70,3 +70,77 @@ class OrderCreateTests(TestCase):
             'items': [{'product_id': self.product.id, 'quantity': 1}],
         }, format='json')
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    # 5) B5: unapproved vendor's product cannot be ordered (400), approved -> 201
+    def test_unapproved_vendor_product_cannot_be_ordered(self):
+        self.vendor.is_approved = False
+        self.vendor.save()
+
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.post('/api/orders/', {
+            'address': '123 Main Street',
+            'items': [{'product_id': self.product.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Approve vendor -> now order succeeds
+        self.vendor.is_approved = True
+        self.vendor.save()
+        res2 = self.client.post('/api/orders/', {
+            'address': '123 Main Street',
+            'items': [{'product_id': self.product.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(res2.status_code, status.HTTP_201_CREATED)
+
+    # 6) B4: cancelling an order restores stock; cancelling twice doesn't double stock
+    def test_cancel_order_restores_stock_once(self):
+        self.client.force_authenticate(user=self.customer)
+        create_res = self.client.post('/api/orders/', {
+            'address': '123 Main Street',
+            'items': [{'product_id': self.product.id, 'quantity': 2}],
+        }, format='json')
+        order_id = create_res.data['id']
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 3)
+
+        # Cancel order as vendor -> stock returns to 5
+        self.client.force_authenticate(user=self.seller)
+        cancel_res = self.client.patch(
+            f'/api/orders/{order_id}/update_status/',
+            {'status': 'cancelled'},
+            format='json',
+        )
+        self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 5)
+
+        # Cancel again -> stock must remain 5 (no double refund)
+        self.client.patch(
+            f'/api/orders/{order_id}/update_status/',
+            {'status': 'cancelled'},
+            format='json',
+        )
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 5)
+
+    # 7) B6: customer "spent" excludes cancelled orders
+    def test_dashboard_spent_excludes_cancelled_orders(self):
+        self.client.force_authenticate(user=self.customer)
+        # Order 1 (₹80) -> will be delivered
+        r1 = self.client.post('/api/orders/', {
+            'address': '123 Main Street',
+            'items': [{'product_id': self.product.id, 'quantity': 2}],
+        }, format='json')
+        # Order 2 (₹40) -> will be cancelled
+        r2 = self.client.post('/api/orders/', {
+            'address': '123 Main Street',
+            'items': [{'product_id': self.product.id, 'quantity': 1}],
+        }, format='json')
+
+        self.client.force_authenticate(user=self.seller)
+        self.client.patch(f"/api/orders/{r1.data['id']}/update_status/", {'status': 'delivered'}, format='json')
+        self.client.patch(f"/api/orders/{r2.data['id']}/update_status/", {'status': 'cancelled'}, format='json')
+
+        self.client.force_authenticate(user=self.customer)
+        stats = self.client.get('/api/dashboard/stats/')
+        self.assertEqual(Decimal(str(stats.data['spent'])), Decimal('80.00'))
