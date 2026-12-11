@@ -1,12 +1,16 @@
-from rest_framework import viewsets, generics, permissions, status
+from rest_framework import viewsets, mixins, permissions, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from django.shortcuts import get_object_or_404
 from django.db import transaction
 from products.models import Product
 from .models import Order
 from .serializers import OrderSerializer, OrderCreateSerializer, OrderStatusSerializer
 
-class OrderViewSet(viewsets.ModelViewSet):
+class OrderViewSet(mixins.ListModelMixin,
+                   mixins.RetrieveModelMixin,
+                   mixins.CreateModelMixin,
+                   viewsets.GenericViewSet):
     serializer_class = OrderSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -54,13 +58,24 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def update_status(self, request, pk=None):
-        if request.user.role not in ['admin', 'vendor']:
+        user = request.user
+        if user.role not in ['admin', 'vendor']:
             return Response(
                 {'detail': 'Permission denied'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        order = self.get_object()
+        order = get_object_or_404(Order, pk=pk)
+
+        # A4: a vendor may only update an order that contains at least one of their products
+        if user.role == 'vendor':
+            owns_item = order.items.filter(product__vendor__user=user).exists()
+            if not owns_item:
+                return Response(
+                    {'detail': 'This order contains none of your products.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         serializer = OrderStatusSerializer(
             order,
             data=request.data,
