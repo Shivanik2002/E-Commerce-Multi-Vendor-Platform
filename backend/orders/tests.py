@@ -8,7 +8,6 @@ from vendors.models import Vendor
 from products.models import Product
 from .models import Order
 
-
 class OrderCreateTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -144,3 +143,45 @@ class OrderCreateTests(TestCase):
         self.client.force_authenticate(user=self.customer)
         stats = self.client.get('/api/dashboard/stats/')
         self.assertEqual(Decimal(str(stats.data['spent'])), Decimal('80.00'))
+
+class OrderPermissionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.seller_a = User.objects.create_user(email='a@shop.com', username='a', password='Strongpass123', role='vendor')
+        self.seller_b = User.objects.create_user(email='b@shop.com', username='b', password='Strongpass123', role='vendor')
+        self.vendor_a = Vendor.objects.create(user=self.seller_a, shop_name='A', is_approved=True)
+        self.vendor_b = Vendor.objects.create(user=self.seller_b, shop_name='B', is_approved=True)
+        self.customer = User.objects.create_user(email='c@shop.com', username='c', password='Strongpass123', role='customer')
+        self.product_a = Product.objects.create(vendor=self.vendor_a, name='A-item', description='x', price=Decimal('10.00'), stock=5)
+        # an order (belongs to the customer) containing vendor A's product
+        self.order = Order.objects.create(customer=self.customer, total_amount=Decimal('10.00'), address='x')
+        self.order.items.create(product=self.product_a, quantity=1, price=Decimal('10.00'))
+
+    # A3: customer cannot edit or delete their order directly
+    def test_customer_cannot_patch_order_directly(self):
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.patch(f'/api/orders/{self.order.id}/', {'status': 'delivered'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_customer_cannot_delete_order(self):
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.delete(f'/api/orders/{self.order.id}/')
+        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    # A3: customer can still read and create
+    def test_customer_can_still_read_order(self):
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.get(f'/api/orders/{self.order.id}/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    # A4: a vendor with no stake in the order is blocked
+    def test_other_vendor_cannot_update_status(self):
+        self.client.force_authenticate(user=self.seller_b)
+        res = self.client.patch(f'/api/orders/{self.order.id}/update_status/', {'status': 'shipped'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    # A4: the vendor who owns an item can update it
+    def test_owning_vendor_can_update_status(self):
+        self.client.force_authenticate(user=self.seller_a)
+        res = self.client.patch(f'/api/orders/{self.order.id}/update_status/', {'status': 'shipped'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
