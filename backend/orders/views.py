@@ -67,29 +67,34 @@ class OrderViewSet(mixins.ListModelMixin,
 
         order = get_object_or_404(Order, pk=pk)
 
-        # A4: a vendor may only update an order that contains at least one of their products
-        if user.role == 'vendor':
-            owns_item = order.items.filter(product__vendor__user=user).exists()
-            if not owns_item:
+        new_status = request.data.get('status')
+        if new_status not in dict(Order.STATUS):
+            return Response(
+                {'detail': 'Invalid status.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # A4 + B7: admin updates all items; vendor updates only their own items
+        if user.role == 'admin':
+            items = order.items.all()
+        else:
+            items = order.items.filter(product__vendor__user=user)
+            if not items.exists():
                 return Response(
                     {'detail': 'This order contains none of your products.'},
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-        serializer = OrderStatusSerializer(
-            order,
-            data=request.data,
-            partial=True
-        )
-        serializer.is_valid(raise_exception=True)
-        new_status = serializer.validated_data.get('status')
-
         with transaction.atomic():
-            if new_status == 'cancelled' and order.status != 'cancelled':
-                for item in order.items.select_related('product'):
+            for item in items.select_related('product'):
+                if new_status == 'cancelled' and item.status != 'cancelled':
                     product = Product.objects.select_for_update().get(id=item.product_id)
                     product.stock += item.quantity
                     product.save()
-            serializer.save()
+                item.status = new_status
+                item.save(update_fields=['status'])
 
-        return Response(serializer.data)
+            order.recalc_status()
+
+        return Response(OrderSerializer(order).data)
+
