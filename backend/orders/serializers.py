@@ -9,8 +9,8 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = OrderItem
-        fields = ['id','product','product_name','quantity','price','subtotal']
-
+        fields = ['id','product','product_name','quantity','price','subtotal','status']
+        
     def get_subtotal(self, obj):
         return obj.get_subtotal()
 

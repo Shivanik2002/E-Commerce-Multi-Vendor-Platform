@@ -185,3 +185,39 @@ class OrderPermissionTests(TestCase):
         self.client.force_authenticate(user=self.seller_a)
         res = self.client.patch(f'/api/orders/{self.order.id}/update_status/', {'status': 'shipped'}, format='json')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+class PerVendorStatusTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.seller_a = User.objects.create_user(email='a@shop.com', username='a', password='Strongpass123', role='vendor')
+        self.seller_b = User.objects.create_user(email='b@shop.com', username='b', password='Strongpass123', role='vendor')
+        self.vendor_a = Vendor.objects.create(user=self.seller_a, shop_name='A', is_approved=True)
+        self.vendor_b = Vendor.objects.create(user=self.seller_b, shop_name='B', is_approved=True)
+        self.customer = User.objects.create_user(email='c@shop.com', username='c', password='Strongpass123', role='customer')
+        self.pa = Product.objects.create(vendor=self.vendor_a, name='A-item', description='x', price=Decimal('10.00'), stock=5)
+        self.pb = Product.objects.create(vendor=self.vendor_b, name='B-item', description='x', price=Decimal('20.00'), stock=5)
+        # one multi-vendor order with both items
+        self.order = Order.objects.create(customer=self.customer, total_amount=Decimal('30.00'), address='x')
+        self.item_a = self.order.items.create(product=self.pa, quantity=1, price=Decimal('10.00'))
+        self.item_b = self.order.items.create(product=self.pb, quantity=1, price=Decimal('20.00'))
+
+    def test_vendor_only_updates_own_item(self):
+        self.client.force_authenticate(user=self.seller_a)
+        res = self.client.patch(f'/api/orders/{self.order.id}/update_status/', {'status': 'shipped'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.item_a.refresh_from_db(); self.item_b.refresh_from_db()
+        self.assertEqual(self.item_a.status, 'shipped')   # A's item moved
+        self.assertEqual(self.item_b.status, 'pending')   # B's item untouched
+
+    def test_cancel_restores_only_that_vendors_stock(self):
+        self.client.force_authenticate(user=self.seller_a)
+        self.client.patch(f'/api/orders/{self.order.id}/update_status/', {'status': 'cancelled'}, format='json')
+        self.pa.refresh_from_db(); self.pb.refresh_from_db()
+        self.assertEqual(self.pa.stock, 6)   # A's stock restored (5 + 1)
+        self.assertEqual(self.pb.stock, 5)   # B's stock unchanged
+
+    def test_order_summary_is_derived(self):
+        # A delivered, B pending -> overall should be 'shipped' (in progress)
+        self.item_a.status = 'delivered'; self.item_a.save()
+        self.order.recalc_status(); self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'shipped')

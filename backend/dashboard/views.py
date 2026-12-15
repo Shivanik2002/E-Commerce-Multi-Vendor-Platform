@@ -6,7 +6,6 @@ from users.models import User
 from products.models import Product
 from orders.models import Order, OrderItem
 
-
 class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -25,7 +24,7 @@ class DashboardStatsView(APIView):
             orders   = Order.objects.filter(items__product__vendor=vendor).distinct()
             revenue  = OrderItem.objects.filter(
                 product__vendor=vendor,
-                order__status='delivered',
+                status='delivered',
             ).aggregate(
                 t=Sum(ExpressionWrapper(F('quantity') * F('price'), output_field=DecimalField()))
             )['t'] or 0
@@ -38,7 +37,9 @@ class DashboardStatsView(APIView):
             })
 
         if user.role == 'admin':
-            revenue = Order.objects.filter(status='delivered').aggregate(t=Sum('total_amount'))['t'] or 0
+            revenue = OrderItem.objects.filter(status='delivered').aggregate(
+                t=Sum(ExpressionWrapper(F('quantity') * F('price'), output_field=DecimalField()))
+            )['t'] or 0
             return Response({
                 'users':          User.objects.count(),
                 'vendors':        User.objects.filter(role='vendor').count(),
@@ -55,5 +56,7 @@ class DashboardStatsView(APIView):
             'orders':    orders.count(),
             'pending':   orders.filter(status='pending').count(),
             'delivered': orders.filter(status='delivered').count(),
-            'spent':     orders.exclude(status='cancelled').aggregate(t=Sum('total_amount'))['t'] or 0,
+            'spent':     OrderItem.objects.filter(order__customer=user).exclude(status='cancelled').aggregate(
+                t=Sum(ExpressionWrapper(F('quantity') * F('price'), output_field=DecimalField()))
+            )['t'] or 0,
         })

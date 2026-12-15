@@ -10,6 +10,18 @@ class Order(models.Model):
     address      = models.TextField()
     created_at   = models.DateTimeField(auto_now_add=True)
 
+    def recalc_status(self):
+        statuses = list(self.items.values_list('status', flat=True))
+        if statuses and all(s == 'cancelled' for s in statuses):
+            self.status = 'cancelled'
+        elif statuses and all(s == 'delivered' for s in statuses):
+            self.status = 'delivered'
+        elif any(s in ('shipped', 'delivered') for s in statuses):
+            self.status = 'shipped'
+        else:
+            self.status = 'pending'
+        self.save(update_fields=['status'])
+
     def __str__(self): return f"Order #{self.id} by {self.customer.email}"
 
 class OrderItem(models.Model):
@@ -17,6 +29,7 @@ class OrderItem(models.Model):
     product  = models.ForeignKey(Product, on_delete=models.CASCADE)
     quantity = models.PositiveIntegerField(default=1)
     price    = models.DecimalField(max_digits=10, decimal_places=2)
+    status   = models.CharField(max_length=20, choices=Order.STATUS, default='pending')
 
     def get_subtotal(self):
         return self.quantity * self.price
