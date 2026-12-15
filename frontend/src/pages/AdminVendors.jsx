@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export default function AdminVendors() {
   const [vendors, setVendors] = useState([]);
@@ -8,6 +9,7 @@ export default function AdminVendors() {
   const [editForm, setEditForm] = useState({ shop_name: '', description: '' });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const { showToast } = useToast();
 
   const load = () => api.get('/vendors/').then(r => setVendors(Array.isArray(r.data) ? r.data : r.data.results || [])).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
@@ -25,9 +27,10 @@ export default function AdminVendors() {
     try {
       await api.patch(`/vendors/${editingVendor.id}/`, editForm);
       setEditingVendor(null);
+      showToast('Vendor details updated!', 'success');
       load();
-    } catch (err) {
-      alert('Failed to update vendor details.');
+    } catch {
+      showToast('Failed to update vendor details.', 'error');
     }
   };
 

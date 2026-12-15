@@ -30,9 +30,10 @@ export default function Profile() {
           description: d.description || '',
         });
       })
-      .catch(err => {
+      .catch(() => {
         setError('Failed to fetch profile details.');
       })
+
       .finally(() => {
         setFetching(false);
       });
