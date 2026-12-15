@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
-
+import NotFound from './pages/NotFound';
 import Home           from './pages/Home';
 import ProductList    from './pages/ProductList';
 import ProductDetail  from './pages/ProductDetail';
@@ -96,7 +96,7 @@ export default function App() {
         />
 
         {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   );

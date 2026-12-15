@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 const STATUS_CLASS = {
   pending: 'badge-pending',
@@ -14,6 +15,8 @@ export default function AdminOrders() {
   const [updating, setUpdating] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const { showToast } = useToast();
+
 
   const loadOrders = () => {
     setLoading(true);
@@ -50,9 +53,10 @@ export default function AdminOrders() {
             : order
         )
       );
+      showToast('Order status updated!', 'success');
     } catch (err) {
       console.error(err);
-      alert('Failed to update status');
+      showToast('Failed to update status', 'error');
     } finally {
       setUpdating(null);
     }
