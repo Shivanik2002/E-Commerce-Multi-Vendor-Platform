@@ -7,8 +7,10 @@ export function ToastProvider({ children }) {
 
   const showToast = useCallback((message, type = 'error') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 3000);
   }, []);
+
+  const isSuccess = toast?.type === 'success';
 
   return (
     <ToastContext.Provider value={{ showToast }}>
@@ -17,17 +19,21 @@ export function ToastProvider({ children }) {
         <div
           style={{
             position: 'fixed',
-            bottom: '24px',
-            right: '24px',
+            top: '24px',
+            left: '50%',
+            transform: 'translateX(-50%)',
             zIndex: 9999,
-            padding: '12px 20px',
+            padding: '10px 20px',
             borderRadius: '8px',
-            color: '#fff',
+            fontSize: '14px',
             fontWeight: 500,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-            backgroundColor: toast.type === 'success' ? '#16a34a' : '#dc2626',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            backgroundColor: '#1e293b',
+            color: isSuccess ? '#4ade80' : '#f87171',
+            border: `1px solid ${isSuccess ? '#166534' : '#991b1b'}`,
           }}
         >
+          {isSuccess ? '✓ ' : '✕ '}
           {toast.message}
         </div>
       )}
