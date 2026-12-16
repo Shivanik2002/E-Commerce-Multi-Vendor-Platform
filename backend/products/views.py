@@ -26,7 +26,6 @@ class IsVendorOrReadOnly(permissions.BasePermission):
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class   = ProductSerializer
     permission_classes = [IsVendorOrReadOnly]
-    permission_classes = [IsVendorOrReadOnly]
     filter_backends    = [filters.OrderingFilter]
     ordering_fields    = ['price', 'created_at']
     ordering           = ['-created_at']

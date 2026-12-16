@@ -85,13 +85,10 @@ class PasswordResetRequestView(APIView):
             token = token_generator.make_token(user)
             reset_path = f"/reset-password/{uid}/{token}"
             print(f"[DEV PASSWORD RESET LINK] http://localhost:5173{reset_path}")
-            return Response({
-                'detail': 'If an account with that email exists, a reset link has been generated.',
-                'dev_reset_path': reset_path,
-            })
         return Response({
-            'detail': 'If an account with that email exists, a reset link has been generated.'
+            'detail': 'If an account with that email exists, a reset link has been sent.'
         })
+
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]

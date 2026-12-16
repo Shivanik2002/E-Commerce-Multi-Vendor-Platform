@@ -64,16 +64,17 @@ class PasswordResetTests(TestCase):
             password='OldPassword123', role='customer',
         )
 
-    # D6: request reset token and confirm new password works for login
     def test_password_reset_flow(self):
+        from django.contrib.auth.tokens import PasswordResetTokenGenerator
+        from django.utils.http import urlsafe_base64_encode
+        from django.utils.encoding import force_bytes
+
         req_res = self.client.post('/api/auth/password-reset/', {'email': 'resetme@shop.com'}, format='json')
         self.assertEqual(req_res.status_code, status.HTTP_200_OK)
-        reset_path = req_res.data.get('dev_reset_path')
-        self.assertTrue(reset_path)
+        self.assertNotIn('dev_reset_path', req_res.data)
 
-        # Extract uid and token from /reset-password/<uid>/<token>
-        parts = reset_path.strip('/').split('/')
-        uid, token = parts[1], parts[2]
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        token = PasswordResetTokenGenerator().make_token(self.user)
 
         confirm_res = self.client.post('/api/auth/password-reset/confirm/', {
             'uid': uid,
@@ -82,9 +83,9 @@ class PasswordResetTests(TestCase):
         }, format='json')
         self.assertEqual(confirm_res.status_code, status.HTTP_200_OK)
 
-        # Login with new password succeeds
         login_res = self.client.post('/api/auth/login/', {
             'email': 'resetme@shop.com',
             'password': 'NewPassword456',
         }, format='json')
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+

@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
+
 from users.models import User
 from vendors.models import Vendor
 from products.models import Product
@@ -262,6 +263,20 @@ class OrderInvoiceTests(TestCase):
         self.client.force_authenticate(user=self.other_customer)
         res = self.client.get(f'/api/orders/{self.order.id}/invoice/')
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    # Security: invoice escapes HTML against stored XSS
+    def test_invoice_escapes_html_against_xss(self):
+        self.product.name = '<script>alert("xss")</script>'
+        self.product.save()
+        self.order.address = '<b>Malicious Address</b>'
+        self.order.save()
+
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.get(f'/api/orders/{self.order.id}/invoice/')
+        html = res.content.decode()
+        self.assertNotIn('<script>alert("xss")</script>', html)
+        self.assertIn('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;', html)
+        self.assertNotIn('<b>Malicious Address</b>', html)
 
 class OrderPaymentTests(TestCase):
     def setUp(self):
