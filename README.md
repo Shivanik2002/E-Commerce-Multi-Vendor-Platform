@@ -175,3 +175,21 @@ The system enforces strict Role-Based Access Control (RBAC) across three distinc
 * **CORS Headers:** Standard security policy config preventing unauthorized domain resource requests.
 * **Transaction Safe:** Stock deduction checks are enclosed within Django database atomic transactions to prevent double-spending or race conditions.
 * **SQL Injection Protection:** Queries use Django's ORM parameterized APIs.
+
+__________________________________________________________________________________________________________________
+
+## ✨ Recent Enhancements & Engineering Updates
+- **Environment Configuration:** Copy `backend/.env.example` → `backend/.env` and `frontend/.env.example` → `frontend/.env` (`VITE_API_URL=http://127.0.0`).
+- **Interactive API Documentation:** Open `http://localhost:8000/api/docs/` (Swagger UI) or `http://localhost:8000/api/schema/` when the backend server is running.
+- **Marketplace & Customer Features:**
+  - Server-side Pagination (`PAGE_SIZE = 12`) & Sorting (`?ordering=price`, `-price`, `-created_at`).
+  - Vendor Onboarding with `shop_name` and Admin Approval Gate (`Pending Approval` dashboard view).
+  - Order Detail Page (`/orders/:id`) with per-item vendor status tracking and Printable HTML Tax Invoice (`/api/orders/{id}/invoice/`).
+  - Verified-Buyer Product Reviews & Average Ratings (`/api/reviews/`).
+  - Customer Wishlist (`/wishlist`, `/api/auth/wishlist/`).
+  - Token-based Forgot / Reset Password flow (`/forgot-password`).
+  - Checkout Payment Method selection (`Cash on Delivery` & `Online Test Mode`).
+- **Automated Test Suite & Linting:**
+  - Run all backend unit & integration tests: `cd backend && python manage.py test`
+  - Run frontend ESLint check: `cd frontend && npm run lint`
+EOF

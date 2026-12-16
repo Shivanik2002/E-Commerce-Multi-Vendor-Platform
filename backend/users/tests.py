@@ -25,6 +25,18 @@ class UserAndWishlistTests(TestCase):
         }, format='json')
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
+    # Part C: /api/users/ is admin-only
+    def test_user_list_is_admin_only(self):
+        admin = User.objects.create_user(email='adm@shop.com', username='adm', password='Strongpass123', role='admin')
+
+        self.client.force_authenticate(user=self.customer)
+        res_cust = self.client.get('/api/users/')
+        self.assertEqual(res_cust.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=admin)
+        res_admin = self.client.get('/api/users/')
+        self.assertEqual(res_admin.status_code, status.HTTP_200_OK)
+
     # D5: customer can add, list, and remove products from wishlist
     def test_wishlist_toggle_and_list(self):
         self.client.force_authenticate(user=self.customer)
