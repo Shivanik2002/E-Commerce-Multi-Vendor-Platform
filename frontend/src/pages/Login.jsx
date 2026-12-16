@@ -13,7 +13,16 @@ export default function Login() {
 
   const submit = async e => {
     e.preventDefault();
-    setError(''); setLoading(true);
+    setError('');
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!form.password) {
+      setError('Password is required.');
+      return;
+    }
+    setLoading(true);
     try {
       const user = await login(form.email, form.password);
       const params = new URLSearchParams(window.location.search);
@@ -32,7 +41,7 @@ export default function Login() {
 
   return (
     <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 180px)' }}>
-      <form className="form-card" onSubmit={submit} style={{ width: '100%' }}>
+      <form className="form-card" onSubmit={submit} noValidate style={{ width: '100%' }}>
         <h1>Log In</h1>
         {error && <div className="alert alert-error">{error}</div>}
         
@@ -102,6 +111,11 @@ export default function Login() {
                 </svg>
               )}
             </button>
+          </div>
+          <div style={{ textAlign: 'right', marginTop: 8 }}>
+            <Link to="/forgot-password" style={{ fontSize: 13, color: 'var(--primary)' }}>
+              Forgot Password?
+            </Link>
           </div>
         </div>
 

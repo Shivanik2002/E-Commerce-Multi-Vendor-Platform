@@ -19,8 +19,9 @@ class OrderItemCreateSerializer(serializers.Serializer):
     quantity   = serializers.IntegerField(min_value=1)
 
 class OrderCreateSerializer(serializers.Serializer):
-    items   = OrderItemCreateSerializer(many=True)
-    address = serializers.CharField()
+    items          = OrderItemCreateSerializer(many=True)
+    address        = serializers.CharField()
+    payment_method = serializers.ChoiceField(choices=['cod', 'online'], default='cod', required=False)
 
     def validate_items(self, value):
         if not value:
@@ -28,14 +29,18 @@ class OrderCreateSerializer(serializers.Serializer):
         return value
 
     def create(self, validated_data):
-        customer   = self.context['request'].user
-        items_data = validated_data.pop('items')
+        customer       = self.context['request'].user
+        items_data     = validated_data.pop('items')
+        payment_method = validated_data.get('payment_method', 'cod')
+        payment_status = 'paid' if payment_method == 'online' else 'pending'
 
         with transaction.atomic():                                   # B2: all-or-nothing
             order = Order.objects.create(
                 customer=customer,
                 total_amount=0,
                 address=validated_data['address'],
+                payment_method=payment_method,
+                payment_status=payment_status,
             )
             total = 0
             for item in items_data:
@@ -78,7 +83,10 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = Order
-        fields = ['id','customer','customer_email','total_amount','status','address','created_at','items']
+        fields = [
+            'id', 'customer', 'customer_email', 'total_amount', 'status',
+            'payment_method', 'payment_status', 'address', 'created_at', 'items',
+        ]
 
 
 class OrderStatusSerializer(serializers.ModelSerializer):

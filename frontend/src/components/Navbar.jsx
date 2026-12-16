@@ -120,9 +120,14 @@ export default function Navbar() {
 
                 {/* Customer Menu */}
                 {user.role === 'customer' && (
-                  <Link to="/orders" className="dropdown-item">
-                    📦 My Orders
-                  </Link>
+                  <>
+                    <Link to="/orders" className="dropdown-item">
+                      📦 My Orders
+                    </Link>
+                    <Link to="/wishlist" className="dropdown-item">
+                      ♡ My Wishlist
+                    </Link>
+                  </>
                 )}
 
                 {/* Vendor Menu */}
@@ -236,9 +241,14 @@ export default function Navbar() {
               </Link>
 
               {user.role === 'customer' && (
-                <Link to="/orders" className="dropdown-item">
-                  📦 My Orders
-                </Link>
+                <>
+                  <Link to="/orders" className="dropdown-item">
+                    📦 My Orders
+                  </Link>
+                  <Link to="/wishlist" className="dropdown-item">
+                    ♡ My Wishlist
+                  </Link>
+                </>
               )}
 
               {user.role === 'vendor' && (

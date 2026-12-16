@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import api from '../services/api';
+import { useLocation, Link } from 'react-router-dom';
 
 const STATUS_CLASS = { pending:'badge-pending', shipped:'badge-shipped', delivered:'badge-delivered', cancelled:'badge-cancelled' };
 
@@ -108,6 +108,16 @@ export default function Orders() {
                           <button className="btn btn-secondary btn-sm" onClick={() => setExpanded(expanded === o.id ? null : o.id)}>
                             {expanded === o.id ? 'Hide' : 'View'}
                           </button>
+                        </td>
+                        <td>
+                          <div className="flex-gap">
+                            <button className="btn btn-secondary btn-sm" onClick={() => setExpanded(expanded === o.id ? null : o.id)}>
+                              {expanded === o.id ? 'Hide' : 'View'}
+                            </button>
+                            <Link to={`/orders/${o.id}`} className="btn btn-primary btn-sm">
+                              Invoice
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                       {expanded === o.id && (
