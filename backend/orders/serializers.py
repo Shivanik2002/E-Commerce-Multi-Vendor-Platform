@@ -89,7 +89,4 @@ class OrderSerializer(serializers.ModelSerializer):
         ]
 
 
-class OrderStatusSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Order
-        fields = ['status']
+

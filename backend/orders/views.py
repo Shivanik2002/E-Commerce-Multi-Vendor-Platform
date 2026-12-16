@@ -5,8 +5,9 @@ from django.shortcuts import get_object_or_404
 from django.db import transaction
 from products.models import Product
 from .models import Order
-from .serializers import OrderSerializer, OrderCreateSerializer, OrderStatusSerializer
+from .serializers import OrderSerializer, OrderCreateSerializer
 from django.http import HttpResponse
+from django.utils.html import escape
 
 
 class OrderViewSet(mixins.ListModelMixin,
@@ -104,7 +105,7 @@ class OrderViewSet(mixins.ListModelMixin,
     def invoice(self, request, pk=None):
         order = get_object_or_404(self.get_queryset(), pk=pk)
         rows = ''.join(
-            f"<tr><td>{item.product.name}</td><td>{item.status}</td>"
+            f"<tr><td>{escape(item.product.name)}</td><td>{escape(item.status)}</td>"
             f"<td>{item.quantity}</td><td>₹{item.price}</td><td>₹{item.get_subtotal()}</td></tr>"
             for item in order.items.select_related('product')
         )
@@ -118,10 +119,10 @@ class OrderViewSet(mixins.ListModelMixin,
 </style></head>
 <body onload="window.print()">
   <h1>Tax Invoice — Order #{order.id}</h1>
-  <p><strong>Customer:</strong> {order.customer.email}</p>
+  <p><strong>Customer:</strong> {escape(order.customer.email)}</p>
   <p><strong>Date:</strong> {order.created_at.strftime('%Y-%m-%d %H:%M')}</p>
-  <p><strong>Delivery Address:</strong> {order.address}</p>
-  <p><strong>Overall Status:</strong> {order.status.upper()}</p>
+  <p><strong>Delivery Address:</strong> {escape(order.address)}</p>
+  <p><strong>Overall Status:</strong> {escape(order.status.upper())}</p>
   <table>
     <thead><tr><th>Product</th><th>Item Status</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
     <tbody>{rows}</tbody>
@@ -129,4 +130,5 @@ class OrderViewSet(mixins.ListModelMixin,
   <h2 style="text-align:right; margin-top:20px;">Grand Total: ₹{order.total_amount}</h2>
 </body></html>"""
         return HttpResponse(html, content_type='text/html')
+
 
