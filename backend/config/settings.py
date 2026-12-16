@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     'orders',
     'dashboard',
     'reviews',
+    'drf_spectacular',
 ]
 
 MIDDLEWARE = [
@@ -102,6 +103,8 @@ REST_FRAMEWORK = {
 
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 12,
+
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 
 }
 
