@@ -4,46 +4,63 @@ import api from '../services/api';
 import ProductCard from '../components/ProductCard';
 
 export default function ProductList() {
-  const [products,   setProducts]  = useState([]);
-  const [categories, setCategories]= useState([]);
-  const [search,   setSearch]      = useState('');
-  const [category, setCategory]    = useState('');
-  const [loading,  setLoading]     = useState(false);
-  const [vendorName, setVendorName]= useState('');
+  const [products,   setProducts]   = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [search,     setSearch]     = useState('');
+  const [category,   setCategory]   = useState('');
+  const [ordering,   setOrdering]   = useState('-created_at');
+  const [loading,    setLoading]    = useState(false);
+  const [vendorName, setVendorName] = useState('');
+  const [page,       setPage]       = useState(1);
+  const [count,      setCount]      = useState(0);
+  const [hasNext,    setHasNext]    = useState(false);
+  const [hasPrev,    setHasPrev]    = useState(false);
 
   const { search: urlSearch } = useLocation();
   const queryParams = new URLSearchParams(urlSearch);
   const vendorParam = queryParams.get('vendor');
 
   useEffect(() => {
-    api.get('/products/categories/').then(r => setCategories(Array.isArray(r.data) ? r.data : []));
+    api.get('/products/categories/').then(r => setCategories(Array.isArray(r.data) ? r.data : r.data.results || []));
   }, []);
 
   useEffect(() => {
     if (vendorParam) {
       api.get(`/vendors/${vendorParam}/`)
-        .then(res => {
-          setVendorName(res.data.shop_name);
-        })
-        .catch(() => {
-          setVendorName('Vendor Store');
-        });
+        .then(res => setVendorName(res.data.shop_name))
+        .catch(() => setVendorName('Vendor Store'));
     } else {
       setVendorName('');
     }
   }, [vendorParam]);
 
   useEffect(() => {
+    setPage(1);
+  }, [search, category, vendorParam, ordering]);
+
+  useEffect(() => {
     setLoading(true);
     const params = new URLSearchParams();
-    if (search)   params.append('search', search);
-    if (category) params.append('category', category);
+    params.append('page', page);
+    if (ordering)    params.append('ordering', ordering);
+    if (search)      params.append('search', search);
+    if (category)    params.append('category', category);
     if (vendorParam) params.append('vendor', vendorParam);
 
     api.get(`/products/?${params}`).then(r => {
-      setProducts(Array.isArray(r.data) ? r.data : r.data.results || []);
+      if (Array.isArray(r.data)) {
+        setProducts(r.data);
+        setCount(r.data.length);
+        setHasNext(false);
+        setHasPrev(false);
+      } else {
+        setProducts(r.data.results || []);
+        setCount(r.data.count || 0);
+        setHasNext(Boolean(r.data.next));
+        setHasPrev(Boolean(r.data.previous));
+      }
     }).finally(() => setLoading(false));
-  }, [search, category, vendorParam]);
+  }, [search, category, vendorParam, page, ordering]);
 
   return (
     <div className="container">
@@ -53,13 +70,12 @@ export default function ProductList() {
 
       {vendorName && (
         <div style={{ marginBottom: '20px' }}>
-          <Link to="/products" className="btn btn-secondary btn-sm" onClick={() => { setSearch(''); setCategory(''); }}>
+          <Link to="/products" className="btn btn-secondary btn-sm" onClick={() => { setSearch(''); setCategory(''); setOrdering('-created_at'); }}>
             ← View All Shops
           </Link>
         </div>
       )}
 
-      {/* Modern category filter pills */}
       <div className="pill-scroll">
         <button
           className={`pill ${category === '' ? 'active' : ''}`}
@@ -86,10 +102,21 @@ export default function ProductList() {
           onChange={e => setSearch(e.target.value)}
           style={{ flex: 1, minWidth: '260px' }}
         />
-        {(search || category || vendorParam) && (
+        <select
+          className="input"
+          value={ordering}
+          onChange={e => setOrdering(e.target.value)}
+          style={{ minWidth: '180px' }}
+          aria-label="Sort products"
+        >
+          <option value="-created_at">Sort: Newest First</option>
+          <option value="price">Price: Low to High</option>
+          <option value="-price">Price: High to Low</option>
+        </select>
+        {(search || category || vendorParam || ordering !== '-created_at') && (
           <button
             className="btn btn-secondary btn-sm"
-            onClick={() => { setSearch(''); setCategory(''); }}
+            onClick={() => { setSearch(''); setCategory(''); setOrdering('-created_at'); }}
           >
             Reset Filters
           </button>
@@ -106,11 +133,33 @@ export default function ProductList() {
           <p>Try entering a different query or browsing a different category.</p>
         </div>
       ) : (
-        <div className="grid-3">
-          {products.map(p => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        <>
+          <div className="grid-3">
+            {products.map(p => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+
+          {(hasPrev || hasNext) && (
+            <div className="flex-between" style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <button
+                className="btn btn-secondary"
+                disabled={!hasPrev}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+              >
+                ← Previous
+              </button>
+              <span className="text-muted">Page {page} ({count} total products)</span>
+              <button
+                className="btn btn-secondary"
+                disabled={!hasNext}
+                onClick={() => setPage(p => p + 1)}
+              >
+                Next →
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

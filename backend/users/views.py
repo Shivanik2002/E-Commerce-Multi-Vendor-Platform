@@ -4,7 +4,9 @@ from rest_framework.response import Response
 from .models import User
 from .serializers import RegisterSerializer, UserSerializer
 from .permissions import IsAdmin
-
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.encoding import force_bytes, force_str
 
 class RegisterView(generics.CreateAPIView):
     queryset         = User.objects.all()
@@ -21,6 +23,7 @@ class MeView(APIView):
             vendor, created = Vendor.objects.get_or_create(user=request.user)
             data['shop_name'] = vendor.shop_name
             data['description'] = vendor.description
+            data['is_approved'] = vendor.is_approved
         return Response(data)
 
     def patch(self, request):
@@ -38,15 +41,78 @@ class MeView(APIView):
                 vendor.description = request.data['description']
             vendor.save()
 
-        # Build response representation
         data = UserSerializer(user).data
         if user.role == 'vendor':
             data['shop_name'] = vendor.shop_name
             data['description'] = vendor.description
+            data['is_approved'] = vendor.is_approved
         return Response(data)
+
 
 class UserListView(generics.ListAPIView):
     queryset = User.objects.all().order_by('-id')
     serializer_class = UserSerializer
     permission_classes = [IsAdmin]
 
+class WishlistView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from products.serializers import ProductSerializer
+        products = request.user.wishlist.filter(is_active=True, vendor__is_approved=True)
+        return Response(ProductSerializer(products, many=True).data)
+
+    def post(self, request):
+        from products.models import Product
+        from django.shortcuts import get_object_or_404
+        product = get_object_or_404(Product, pk=request.data.get('product_id'))
+        if request.user.wishlist.filter(id=product.id).exists():
+            request.user.wishlist.remove(product)
+            return Response({'wishlisted': False, 'product_id': product.id})
+        request.user.wishlist.add(product)
+        return Response({'wishlisted': True, 'product_id': product.id})
+
+token_generator = PasswordResetTokenGenerator()
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        email = (request.data.get('email') or '').strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+        if user:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = token_generator.make_token(user)
+            reset_path = f"/reset-password/{uid}/{token}"
+            print(f"[DEV PASSWORD RESET LINK] http://localhost:5173{reset_path}")
+            return Response({
+                'detail': 'If an account with that email exists, a reset link has been generated.',
+                'dev_reset_path': reset_path,
+            })
+        return Response({
+            'detail': 'If an account with that email exists, a reset link has been generated.'
+        })
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        uid = request.data.get('uid', '')
+        token = request.data.get('token', '')
+        new_password = request.data.get('new_password', '')
+
+        if len(new_password) < 8:
+            return Response({'detail': 'Password must be at least 8 characters.'}, status=400)
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id)
+        except Exception:
+            return Response({'detail': 'Invalid reset link.'}, status=400)
+
+        if not token_generator.check_token(user, token):
+            return Response({'detail': 'Reset token is invalid or has expired.'}, status=400)
+
+        user.set_password(new_password)
+        user.save()
+        return Response({'detail': 'Password has been reset successfully.'})

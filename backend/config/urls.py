@@ -23,6 +23,9 @@ urlpatterns = [
 
     # Dashboard APIs
     path('api/dashboard/', include('dashboard.urls')),
+
+    # Review APIs
+    path('api/reviews/', include('reviews.urls')),
 ]
 
 if settings.DEBUG:

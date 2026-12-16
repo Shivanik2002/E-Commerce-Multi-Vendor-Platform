@@ -6,6 +6,8 @@ from django.db import transaction
 from products.models import Product
 from .models import Order
 from .serializers import OrderSerializer, OrderCreateSerializer, OrderStatusSerializer
+from django.http import HttpResponse
+
 
 class OrderViewSet(mixins.ListModelMixin,
                    mixins.RetrieveModelMixin,
@@ -97,4 +99,34 @@ class OrderViewSet(mixins.ListModelMixin,
             order.recalc_status()
 
         return Response(OrderSerializer(order).data)
+
+    @action(detail=True, methods=['get'])
+    def invoice(self, request, pk=None):
+        order = get_object_or_404(self.get_queryset(), pk=pk)
+        rows = ''.join(
+            f"<tr><td>{item.product.name}</td><td>{item.status}</td>"
+            f"<td>{item.quantity}</td><td>₹{item.price}</td><td>₹{item.get_subtotal()}</td></tr>"
+            for item in order.items.select_related('product')
+        )
+        html = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Invoice #{order.id}</title>
+<style>
+  body {{ font-family: Arial, sans-serif; padding: 32px; color: #111; }}
+  table {{ width: 100%; border-collapse: collapse; margin-top: 20px; }}
+  th, td {{ border: 1px solid #ddd; padding: 10px; text-align: left; }}
+  th {{ background: #f4f4f4; }}
+</style></head>
+<body onload="window.print()">
+  <h1>Tax Invoice — Order #{order.id}</h1>
+  <p><strong>Customer:</strong> {order.customer.email}</p>
+  <p><strong>Date:</strong> {order.created_at.strftime('%Y-%m-%d %H:%M')}</p>
+  <p><strong>Delivery Address:</strong> {order.address}</p>
+  <p><strong>Overall Status:</strong> {order.status.upper()}</p>
+  <table>
+    <thead><tr><th>Product</th><th>Item Status</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+  <h2 style="text-align:right; margin-top:20px;">Grand Total: ₹{order.total_amount}</h2>
+</body></html>"""
+        return HttpResponse(html, content_type='text/html')
 

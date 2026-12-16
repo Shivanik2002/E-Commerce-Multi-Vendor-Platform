@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const EMPTY_FORM = {
   name: '',
@@ -12,6 +13,7 @@ const EMPTY_FORM = {
 };
 
 export default function VendorProducts() {
+  const { user } = useAuth();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -23,13 +25,33 @@ export default function VendorProducts() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
 
+  const isUnapproved = user?.role === 'vendor' && user?.is_approved === false;
+
   const load = () =>
     api.get('/products/').then((r) => setProducts(Array.isArray(r.data) ? r.data : r.data.results || []));
 
   useEffect(() => {
+    if (isUnapproved) return;
     load();
-    api.get('/products/categories/').then((r) => setCategories(Array.isArray(r.data) ? r.data : []));
-  }, []);
+    api
+      .get('/products/categories/')
+      .then(r => setCategories(Array.isArray(r.data) ? r.data : r.data.results || []));
+  }, [isUnapproved]);
+
+  if (isUnapproved) {
+    return (
+      <div className="container" style={{ maxWidth: 600, marginTop: 60, textAlign: 'center' }}>
+        <div className="card" style={{ padding: 40 }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>⏳</div>
+          <h2>Your Store is Pending Admin Approval</h2>
+          <p className="text-muted" style={{ marginTop: 12 }}>
+            You cannot list or manage products until an administrator approves{' '}
+            <strong>{user.shop_name || 'your store'}</strong>.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const reloadImages = () => {
     if (!editing) return;

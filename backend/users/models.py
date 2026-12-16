@@ -28,6 +28,7 @@ class User(AbstractUser):
     role     = models.CharField(max_length=20, choices=ROLE_CHOICES, default='customer')
     phone    = models.CharField(max_length=15, blank=True)
     address  = models.TextField(blank=True)
+    wishlist = models.ManyToManyField('products.Product', blank=True, related_name='wishlisted_by')
     objects  = UserManager()
     USERNAME_FIELD  = 'email'
     REQUIRED_FIELDS = ['username']

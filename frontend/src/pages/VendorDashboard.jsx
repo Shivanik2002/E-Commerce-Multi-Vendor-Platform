@@ -5,48 +5,66 @@ import { useAuth } from '../context/AuthContext';
 
 export default function VendorDashboard() {
   const { user } = useAuth();
-
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api.get('/dashboard/stats/')
-      .then((r) => {
-        setStats(r.data);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
+  const isUnapproved = user?.role === 'vendor' && user?.is_approved === false;
 
-  const cards = stats ? [
-    {
-      title: '📦 Products Listed',
-      value: stats.products || 0,
-      link: '/vendor/products',
-      icon: '🏷️'
-    },
-    {
-      title: '🛒 Total Orders',
-      value: stats.orders || 0,
-      link: '/vendor/orders',
-      icon: '📋'
-    },
-    {
-      title: '⏳ Pending Orders',
-      value: stats.pending || 0,
-      link: '/vendor/orders',
-      icon: '⏳'
-    },
-    {
-      title: '💰 Revenue Earned',
-      value: `₹${parseFloat(
-        stats.revenue || 0
-      ).toLocaleString()}`,
-      link: '/vendor/orders',
-      icon: '💰'
+  useEffect(() => {
+    if (isUnapproved) {
+      setLoading(false);
+      return;
     }
-  ] : [];
+    api
+      .get('/dashboard/stats/')
+      .then(r => setStats(r.data))
+      .finally(() => setLoading(false));
+  }, [isUnapproved]);
+
+  if (isUnapproved) {
+    return (
+      <div className="container" style={{ maxWidth: 600, marginTop: 60, textAlign: 'center' }}>
+        <div className="card" style={{ padding: 40 }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>⏳</div>
+          <h2>Your Store is Pending Admin Approval</h2>
+          <p className="text-muted" style={{ marginTop: 12 }}>
+            Thank you for registering <strong>{user.shop_name || 'your store'}</strong>! An
+            administrator is reviewing your vendor profile. Once approved, you will be able to
+            list products and manage orders here.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const cards = stats
+    ? [
+        {
+          title: '📦 Products Listed',
+          value: stats.products || 0,
+          link: '/vendor/products',
+          icon: '🏷️',
+        },
+        {
+          title: '🛒 Total Orders',
+          value: stats.orders || 0,
+          link: '/vendor/orders',
+          icon: '📋',
+        },
+        {
+          title: '⏳ Pending Orders',
+          value: stats.pending || 0,
+          link: '/vendor/orders',
+          icon: '⏳',
+        },
+        {
+          title: '💰 Revenue Earned',
+          value: `₹${parseFloat(stats.revenue || 0).toLocaleString()}`,
+          link: '/vendor/orders',
+          icon: '💰',
+        },
+      ]
+    : [];
 
   return (
     <div className="container">
@@ -57,17 +75,16 @@ export default function VendorDashboard() {
       </div>
 
       <p className="text-muted" style={{ marginBottom: 32 }}>
-        Welcome back, <strong style={{ color: 'var(--text)' }}>{user?.username || 'Vendor'}</strong>! Manage your products, fulfill incoming orders, and track your revenue.
+        Welcome back, <strong style={{ color: 'var(--text)' }}>{user?.username || 'Vendor'}</strong>!
+        Manage your products, fulfill incoming orders, and track your revenue.
       </p>
 
       {loading ? (
-        <div className="loading">
-          ⏳ Loading dashboard stats...
-        </div>
+        <div className="loading">⏳ Loading dashboard stats...</div>
       ) : stats ? (
         <>
           <div className="grid-stat">
-            {cards.map((card) => (
+            {cards.map(card => (
               <Link
                 key={card.title}
                 to={card.link}
@@ -93,24 +110,22 @@ export default function VendorDashboard() {
           <div className="grid-2">
             <div className="card">
               <h3>📦 Manage Catalog</h3>
-              <p>Add new product listings with multiple images, edit inventory, manage pricing, and adjust stock counts on the fly.</p>
-              <Link
-                to="/vendor/products"
-                className="btn btn-primary btn-sm"
-                style={{ marginTop: 20 }}
-              >
+              <p>
+                Add new product listings with multiple images, edit inventory, manage pricing, and
+                adjust stock counts on the fly.
+              </p>
+              <Link to="/vendor/products" className="btn btn-primary btn-sm" style={{ marginTop: 20 }}>
                 Go to Products →
               </Link>
             </div>
 
             <div className="card">
               <h3>🧾 Process Customer Orders</h3>
-              <p>Monitor status updates for incoming orders, fulfill orders, mark them as shipped/delivered, and download receipt information.</p>
-              <Link
-                to="/vendor/orders"
-                className="btn btn-primary btn-sm"
-                style={{ marginTop: 20 }}
-              >
+              <p>
+                Monitor status updates for incoming orders, fulfill orders, mark them as
+                shipped/delivered, and download receipt information.
+              </p>
+              <Link to="/vendor/orders" className="btn btn-primary btn-sm" style={{ marginTop: 20 }}>
                 Go to Orders →
               </Link>
             </div>

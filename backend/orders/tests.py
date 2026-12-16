@@ -2,7 +2,6 @@ from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
-
 from users.models import User
 from vendors.models import Vendor
 from products.models import Product
@@ -221,3 +220,72 @@ class PerVendorStatusTests(TestCase):
         self.item_a.status = 'delivered'; self.item_a.save()
         self.order.recalc_status(); self.order.refresh_from_db()
         self.assertEqual(self.order.status, 'shipped')
+
+class OrderInvoiceTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.seller = User.objects.create_user(
+            email='inv_seller@shop.com', username='invseller',
+            password='Strongpass123', role='vendor',
+        )
+        self.vendor = Vendor.objects.create(
+            user=self.seller, shop_name='Invoice Shop', is_approved=True,
+        )
+        self.customer = User.objects.create_user(
+            email='inv_cust@shop.com', username='invcust',
+            password='Strongpass123', role='customer',
+        )
+        self.other_customer = User.objects.create_user(
+            email='other_cust@shop.com', username='othercust',
+            password='Strongpass123', role='customer',
+        )
+        self.product = Product.objects.create(
+            vendor=self.vendor, name='Laptop Stand',
+            description='Aluminum stand', price=Decimal('1200.00'), stock=10,
+        )
+        self.order = Order.objects.create(
+            customer=self.customer, total_amount=Decimal('1200.00'), address='10 Free Ganj, Ujjain',
+        )
+        self.order.items.create(product=self.product, quantity=1, price=Decimal('1200.00'))
+
+    # D3: customer can download HTML invoice for their own order
+    def test_customer_can_get_own_order_invoice(self):
+        self.client.force_authenticate(user=self.customer)
+        res = self.client.get(f'/api/orders/{self.order.id}/invoice/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        html = res.content.decode()
+        self.assertIn(f'Order #{self.order.id}', html)
+        self.assertIn('Laptop Stand', html)
+
+    # D3: another customer cannot view someone else's invoice
+    def test_other_customer_cannot_view_invoice(self):
+        self.client.force_authenticate(user=self.other_customer)
+        res = self.client.get(f'/api/orders/{self.order.id}/invoice/')
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+class OrderPaymentTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.seller = User.objects.create_user(email='pay_s@shop.com', username='pays', password='Strongpass123', role='vendor')
+        self.vendor = Vendor.objects.create(user=self.seller, shop_name='Pay Shop', is_approved=True)
+        self.customer = User.objects.create_user(email='pay_c@shop.com', username='payc', password='Strongpass123', role='customer')
+        self.product = Product.objects.create(vendor=self.vendor, name='Charger', description='x', price=Decimal('300.00'), stock=5)
+
+    def test_checkout_records_cod_and_online_payment_methods(self):
+        self.client.force_authenticate(user=self.customer)
+        r_cod = self.client.post('/api/orders/', {
+            'address': 'Ujjain',
+            'items': [{'product_id': self.product.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(r_cod.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r_cod.data['payment_method'], 'cod')
+        self.assertEqual(r_cod.data['payment_status'], 'pending')
+
+        r_online = self.client.post('/api/orders/', {
+            'address': 'Ujjain',
+            'payment_method': 'online',
+            'items': [{'product_id': self.product.id, 'quantity': 1}],
+        }, format='json')
+        self.assertEqual(r_online.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r_online.data['payment_method'], 'online')
+        self.assertEqual(r_online.data['payment_status'], 'paid')

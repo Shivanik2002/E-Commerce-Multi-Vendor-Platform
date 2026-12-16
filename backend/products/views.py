@@ -4,13 +4,18 @@ from rest_framework.response import Response
 from .models import Product, Category, ProductImage
 from .serializers import ProductSerializer, CategorySerializer
 from users.permissions import IsAdminOrReadOnly
+from rest_framework import viewsets, permissions, status, filters
+
 
 
 class IsVendorOrReadOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return True
-        return request.user.is_authenticated and request.user.role == 'vendor'
+        if not (request.user.is_authenticated and request.user.role == 'vendor'):
+            return False
+        from vendors.models import Vendor
+        return Vendor.objects.filter(user=request.user, is_approved=True).exists()
 
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
@@ -21,6 +26,10 @@ class IsVendorOrReadOnly(permissions.BasePermission):
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class   = ProductSerializer
     permission_classes = [IsVendorOrReadOnly]
+    permission_classes = [IsVendorOrReadOnly]
+    filter_backends    = [filters.OrderingFilter]
+    ordering_fields    = ['price', 'created_at']
+    ordering           = ['-created_at']
 
     def get_queryset(self):
         user = self.request.user
@@ -29,7 +38,6 @@ class ProductViewSet(viewsets.ModelViewSet):
         else:
             qs = Product.objects.filter(is_active=True, vendor__is_approved=True)
         
-        qs = qs.order_by('-created_at')
         search   = self.request.query_params.get('search')
         category = self.request.query_params.get('category')
         vendor   = self.request.query_params.get('vendor')
