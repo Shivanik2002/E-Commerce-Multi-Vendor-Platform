@@ -72,6 +72,9 @@ class PasswordResetTests(TestCase):
         req_res = self.client.post('/api/auth/password-reset/', {'email': 'resetme@shop.com'}, format='json')
         self.assertEqual(req_res.status_code, status.HTTP_200_OK)
         self.assertNotIn('dev_reset_path', req_res.data)
+        unknown_res = self.client.post('/api/auth/password-reset/', {'email': 'nobody@shop.com'}, format='json')
+        self.assertEqual(req_res.data, unknown_res.data)
+
 
         uid = urlsafe_base64_encode(force_bytes(self.user.pk))
         token = PasswordResetTokenGenerator().make_token(self.user)
