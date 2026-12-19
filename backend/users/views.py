@@ -7,6 +7,8 @@ from .permissions import IsAdmin
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
+from django.conf import settings
+
 
 class RegisterView(generics.CreateAPIView):
     queryset         = User.objects.all()
@@ -76,6 +78,7 @@ token_generator = PasswordResetTokenGenerator()
 
 class PasswordResetRequestView(APIView):
     permission_classes = [permissions.AllowAny]
+    GENERIC_MESSAGE = 'If an account with that email exists, a reset link has been sent.'
 
     def post(self, request):
         email = (request.data.get('email') or '').strip().lower()
@@ -84,10 +87,10 @@ class PasswordResetRequestView(APIView):
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = token_generator.make_token(user)
             reset_path = f"/reset-password/{uid}/{token}"
-            print(f"[DEV PASSWORD RESET LINK] http://localhost:5173{reset_path}")
-        return Response({
-            'detail': 'If an account with that email exists, a reset link has been sent.'
-        })
+            if settings.DEBUG:
+                print(f"[DEV PASSWORD RESET LINK] http://localhost:5173{reset_path}")
+        return Response({'detail': self.GENERIC_MESSAGE})
+    
 
 
 class PasswordResetConfirmView(APIView):
