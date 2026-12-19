@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import api from '../services/api';
 import { useLocation, Link } from 'react-router-dom';
 
@@ -70,13 +70,13 @@ export default function Orders() {
                     <th>Items</th>
                     <th>Total</th>
                     <th>Status</th>
-                    <th>Details</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredOrders.map(o => (
-                    <>
-                      <tr key={o.id}>
+                    <Fragment key={o.id}>
+                      <tr>
                         <td>
                           <b>#{o.id}</b>
                         </td>
@@ -104,11 +104,7 @@ export default function Orders() {
                             {o.status}
                           </span>
                         </td>
-                        <td>
-                          <button className="btn btn-secondary btn-sm" onClick={() => setExpanded(expanded === o.id ? null : o.id)}>
-                            {expanded === o.id ? 'Hide' : 'View'}
-                          </button>
-                        </td>
+
                         <td>
                           <div className="flex-gap">
                             <button className="btn btn-secondary btn-sm" onClick={() => setExpanded(expanded === o.id ? null : o.id)}>
@@ -121,7 +117,7 @@ export default function Orders() {
                         </td>
                       </tr>
                       {expanded === o.id && (
-                        <tr key={`${o.id}-detail`}>
+                        <tr>
                           <td colSpan={7} style={{background:'var(--bg)', padding:16}}>
                             <div
                               style={{
@@ -160,7 +156,7 @@ export default function Orders() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
