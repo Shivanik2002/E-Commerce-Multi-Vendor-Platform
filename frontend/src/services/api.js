@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api' });
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+
+const api = axios.create({ baseURL: API_BASE_URL });
 
 api.interceptors.request.use(config => {
   const token = localStorage.getItem('access');
@@ -15,7 +17,7 @@ api.interceptors.response.use(
       const refresh = localStorage.getItem('refresh');
       if (refresh) {
         try {
-          const r = await axios.post('http://127.0.0.1:8000/api/auth/refresh/', { refresh });
+          const r = await axios.post(`${API_BASE_URL}/auth/refresh/`, { refresh });
           localStorage.setItem('access', r.data.access);
           err.config.headers.Authorization = `Bearer ${r.data.access}`;
           return api(err.config);
