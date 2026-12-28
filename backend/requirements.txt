@@ -25,5 +25,3 @@ psycopg==3.3.10
 psycopg-binary==3.3.10
 cloudinary==1.48.0
 django-cloudinary-storage==0.3.0
-cloudinary==1.48.0
-django-cloudinary-storage==0.3.0
