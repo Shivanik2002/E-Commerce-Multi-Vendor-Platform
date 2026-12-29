@@ -95,3 +95,4 @@ ppt/generated/
 # Local Netlify folder
 .netlify
 *.sqlite3
+backend/.env
