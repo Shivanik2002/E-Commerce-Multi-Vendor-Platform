@@ -30,7 +30,13 @@ INSTALLED_APPS = [
     'dashboard',
     'reviews',
     'drf_spectacular',
+    'anymail',
 ]
+
+ANYMAIL = {
+    'BREVO_API_KEY': config('BREVO_API_KEY', default=''),
+}
+
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
