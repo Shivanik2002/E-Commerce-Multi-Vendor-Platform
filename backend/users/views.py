@@ -8,6 +8,7 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.conf import settings
+from django.core.mail import send_mail
 
 
 class RegisterView(generics.CreateAPIView):
@@ -86,11 +87,19 @@ class PasswordResetRequestView(APIView):
         if user:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = token_generator.make_token(user)
-            reset_path = f"/reset-password/{uid}/{token}"
-            if settings.DEBUG:
-                print(f"[DEV PASSWORD RESET LINK] http://localhost:5173{reset_path}")
+            reset_link = f"{settings.FRONTEND_URL}/reset-password/{uid}/{token}"
+            send_mail(
+                subject='Reset your password',
+                message=(
+                    'We received a request to reset your password.\n\n'
+                    f'Click the link below to choose a new one:\n{reset_link}\n\n'
+                    "If you didn't request this, you can safely ignore this email."
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
         return Response({'detail': self.GENERIC_MESSAGE})
-    
 
 
 class PasswordResetConfirmView(APIView):

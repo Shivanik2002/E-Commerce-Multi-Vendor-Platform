@@ -2,10 +2,10 @@ from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
-
 from users.models import User
 from vendors.models import Vendor
 from products.models import Product
+from django.core import mail
 
 class UserAndWishlistTests(TestCase):
     def setUp(self):
@@ -92,3 +92,24 @@ class PasswordResetTests(TestCase):
         }, format='json')
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
 
+class PasswordResetEmailTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email='reset@example.com',
+            username='resetuser',
+            password='oldpassword123',
+            role='customer',
+        )
+
+    def test_reset_request_sends_email_for_real_user(self):
+        res = self.client.post('/api/auth/password-reset/', {'email': 'reset@example.com'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('/reset-password/', mail.outbox[0].body)
+        self.assertEqual(mail.outbox[0].to, ['reset@example.com'])
+
+    def test_reset_request_sends_nothing_for_unknown_email(self):
+        res = self.client.post('/api/auth/password-reset/', {'email': 'nobody@example.com'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
