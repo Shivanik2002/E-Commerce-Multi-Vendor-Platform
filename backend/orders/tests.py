@@ -7,6 +7,7 @@ from vendors.models import Vendor
 from products.models import Product
 from .models import Order
 from django.core import mail
+from unittest.mock import patch
 
 class OrderCreateTests(TestCase):
     def setUp(self):
@@ -303,8 +304,7 @@ class OrderPaymentTests(TestCase):
         }, format='json')
         self.assertEqual(r_online.status_code, status.HTTP_201_CREATED)
         self.assertEqual(r_online.data['payment_method'], 'online')
-        self.assertEqual(r_online.data['payment_status'], 'paid')
-
+        self.assertEqual(r_online.data['payment_status'], 'pending')
 class OrderEmailNotificationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -347,3 +347,70 @@ class OrderEmailNotificationTests(TestCase):
             }, format='json')
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(len(mail.outbox), 0)
+
+class RazorpayPaymentTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = User.objects.create_user(
+            email='rzp_buyer@example.com', username='rzpbuyer', password='pass1234', role='customer'
+        )
+        vendor_user = User.objects.create_user(
+            email='rzp_seller@example.com', username='rzpseller', password='pass1234', role='vendor'
+        )
+        self.vendor = Vendor.objects.create(user=vendor_user, shop_name='RZP Store', is_approved=True)
+        self.product = Product.objects.create(
+            vendor=self.vendor, name='Smart Band', description='x', price=Decimal('399.00'), stock=5
+        )
+        self.order = Order.objects.create(
+            customer=self.customer,
+            total_amount=Decimal('399.00'),
+            address='Ujjain',
+            payment_method='online',
+            payment_status='pending',
+        )
+        self.order.items.create(product=self.product, quantity=1, price=Decimal('399.00'))
+        self.client.force_authenticate(user=self.customer)
+
+    @patch('orders.views.razorpay.Client')
+    def test_create_payment_returns_order_and_saves_id(self, MockClient):
+        MockClient.return_value.order.create.return_value = {
+            'id': 'order_TEST123',
+            'amount': 39900,
+            'currency': 'INR',
+        }
+        res = self.client.post(f'/api/orders/{self.order.id}/create_payment/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['razorpay_order_id'], 'order_TEST123')
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.razorpay_order_id, 'order_TEST123')
+
+    @patch('orders.views.razorpay.Client')
+    def test_verify_payment_marks_paid_on_valid_signature(self, MockClient):
+        self.order.razorpay_order_id = 'order_TEST123'
+        self.order.save()
+        MockClient.return_value.utility.verify_payment_signature.return_value = True
+        res = self.client.post(f'/api/orders/{self.order.id}/verify_payment/', {
+            'razorpay_order_id': 'order_TEST123',
+            'razorpay_payment_id': 'pay_TEST',
+            'razorpay_signature': 'sig_TEST',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, 'paid')
+
+    @patch('orders.views.razorpay.Client')
+    def test_verify_payment_rejects_bad_signature(self, MockClient):
+        import razorpay
+        self.order.razorpay_order_id = 'order_TEST123'
+        self.order.save()
+        MockClient.return_value.utility.verify_payment_signature.side_effect = (
+            razorpay.errors.SignatureVerificationError('bad')
+        )
+        res = self.client.post(f'/api/orders/{self.order.id}/verify_payment/', {
+            'razorpay_order_id': 'order_TEST123',
+            'razorpay_payment_id': 'pay_TEST',
+            'razorpay_signature': 'wrong',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, 'pending')

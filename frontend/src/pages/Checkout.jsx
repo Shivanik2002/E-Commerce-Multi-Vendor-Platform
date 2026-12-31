@@ -4,6 +4,18 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
+function loadRazorpay() {
+  return new Promise(resolve => {
+    if (window.Razorpay) return resolve(true);
+    const s = document.createElement('script');
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+}
+
+
 export default function Checkout() {
   const { cart, total, clearCart } = useCart();
   const { user } = useAuth();
@@ -27,13 +39,55 @@ export default function Checkout() {
     setLoading(true);
     setError('');
     try {
-      await api.post('/orders/', {
+      const { data: order } = await api.post('/orders/', {
         address,
         payment_method: paymentMethod,
         items: cart.map(i => ({ product_id: i.id, quantity: i.qty })),
       });
-      clearCart();
-      navigate('/orders', { state: { success: true } });
+
+      // COD: order is placed, nothing more to pay
+      if (paymentMethod === 'cod') {
+        clearCart();
+        navigate('/orders', { state: { success: true } });
+        return;
+      }
+
+      // Online: load Razorpay checkout widget, create order on server, open popup
+      const ok = await loadRazorpay();
+      if (!ok) {
+        setError('Could not load the payment gateway. Please try again.');
+        return;
+      }
+
+      const { data: pay } = await api.post(`/orders/${order.id}/create_payment/`);
+      const rzp = new window.Razorpay({
+        key: pay.key_id,
+        amount: pay.amount,
+        currency: pay.currency,
+        order_id: pay.razorpay_order_id,
+        name: 'Multi-Vendor Store',
+        description: `Order #MV-${100000 + order.id}`,
+        prefill: { name: user.username, email: user.email },
+        modal: {
+          ondismiss: () => {
+            setError('Payment was cancelled. Your order remains pending in Orders.');
+          },
+        },
+        handler: async resp => {
+          try {
+            await api.post(`/orders/${order.id}/verify_payment/`, {
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            });
+            clearCart();
+            navigate('/orders', { state: { success: true } });
+          } catch {
+            setError('Payment verification failed. Please contact support.');
+          }
+        },
+      });
+      rzp.open();
     } catch (err) {
       setError(err.response?.data?.detail || 'Order placement failed. Please try again.');
     } finally {
@@ -89,13 +143,13 @@ export default function Checkout() {
                   checked={paymentMethod === 'online'}
                   onChange={() => setPaymentMethod('online')}
                 />
-                <span>💳 Online Payment (Test Mode — Instant Paid)</span>
+                <span>💳 Online Payment (Razorpay — Test Mode)</span>
               </label>
             </div>
           </div>
 
           <button className="btn btn-primary btn-block" disabled={loading} style={{ marginTop: 12 }}>
-            {loading ? 'Placing Order...' : `Place Order — ₹${total.toLocaleString()}`}
+            {loading ? 'Processing...' : `Place Order — ₹${total.toLocaleString()}`}
           </button>
         </form>
 
