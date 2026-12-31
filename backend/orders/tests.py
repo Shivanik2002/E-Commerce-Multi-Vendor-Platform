@@ -2,11 +2,11 @@ from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
-
 from users.models import User
 from vendors.models import Vendor
 from products.models import Product
 from .models import Order
+from django.core import mail
 
 class OrderCreateTests(TestCase):
     def setUp(self):
@@ -304,3 +304,46 @@ class OrderPaymentTests(TestCase):
         self.assertEqual(r_online.status_code, status.HTTP_201_CREATED)
         self.assertEqual(r_online.data['payment_method'], 'online')
         self.assertEqual(r_online.data['payment_status'], 'paid')
+
+class OrderEmailNotificationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = User.objects.create_user(
+            email='buyer@example.com', username='buyer1', password='pass1234', role='customer'
+        )
+        vendor_user = User.objects.create_user(
+            email='seller@example.com', username='seller1', password='pass1234', role='vendor'
+        )
+        self.vendor = Vendor.objects.create(user=vendor_user, shop_name='Tech Mart', is_approved=True)
+        self.product = Product.objects.create(
+            vendor=self.vendor, name='Wireless Mouse', description='x', price=Decimal('500.00'), stock=3
+        )
+
+    def test_order_placed_and_delivered_send_emails_after_commit(self):
+        self.client.force_authenticate(user=self.customer)
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post('/api/orders/', {
+                'address': '12 Freeganj, Ujjain',
+                'items': [{'product_id': self.product.id, 'quantity': 1}],
+            }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Confirmation for order #MV-', mail.outbox[0].subject)
+
+        order_id = res.data['id']
+        self.client.force_authenticate(user=self.vendor.user)
+        with self.captureOnCommitCallbacks(execute=True):
+            res_del = self.client.patch(f'/api/orders/{order_id}/update_status/', {'status': 'delivered'}, format='json')
+        self.assertEqual(res_del.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn('Delivered:', mail.outbox[1].subject)
+
+    def test_failed_order_does_not_send_email(self):
+        self.client.force_authenticate(user=self.customer)
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post('/api/orders/', {
+                'address': '12 Freeganj, Ujjain',
+                'items': [{'product_id': self.product.id, 'quantity': 10}],
+            }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(len(mail.outbox), 0)

@@ -8,7 +8,7 @@ from .models import Order
 from .serializers import OrderSerializer, OrderCreateSerializer
 from django.http import HttpResponse
 from django.utils.html import escape
-
+from .emails import send_order_status_email
 
 class OrderViewSet(mixins.ListModelMixin,
                    mixins.RetrieveModelMixin,
@@ -49,6 +49,7 @@ class OrderViewSet(mixins.ListModelMixin,
 
         if serializer.is_valid():
             order = serializer.save()
+            transaction.on_commit(lambda: send_order_status_email(order, 'placed'))
             return Response(
                 OrderSerializer(order).data,
                 status=status.HTTP_201_CREATED
@@ -58,6 +59,7 @@ class OrderViewSet(mixins.ListModelMixin,
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+
 
     @action(detail=True, methods=['patch'])
     def update_status(self, request, pk=None):
@@ -98,6 +100,10 @@ class OrderViewSet(mixins.ListModelMixin,
                 item.save(update_fields=['status'])
 
             order.recalc_status()
+
+            if new_status in ['delivered', 'cancelled']:
+                transaction.on_commit(lambda: send_order_status_email(order, new_status))
+
 
         return Response(OrderSerializer(order).data)
 

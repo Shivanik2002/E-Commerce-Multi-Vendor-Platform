@@ -9,6 +9,7 @@ export default function ProductDetail() {
 
   const [product, setProduct] = useState(null);
   const [selectedImage, setSelectedImage] = useState('');
+  const [imgError, setImgError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -28,8 +29,8 @@ export default function ProductDetail() {
       .get(`/products/${id}/`)
       .then(response => {
         setProduct(response.data);
-        if (response.data.images?.length > 0 && !selectedImage) {
-          setSelectedImage(response.data.images[0].image);
+        if (response.data.images?.length > 0) {
+          setSelectedImage(prev => prev || response.data.images[0].image);
         }
       })
       .catch(err => {
@@ -45,6 +46,8 @@ export default function ProductDetail() {
   useEffect(() => {
     setLoading(true);
     setError('');
+    setImgError(false);
+    setSelectedImage('');
     loadProductAndReviews();
   }, [id]);
 
@@ -93,6 +96,8 @@ export default function ProductDetail() {
     );
   }
 
+  const isOutOfStock = Number(product.stock) <= 0;
+
   return (
     <div className="container">
       <button
@@ -106,15 +111,42 @@ export default function ProductDetail() {
       <div className="product-detail card" style={{ padding: '32px' }}>
         {/* Images Column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="product-img">
-            {selectedImage ? (
+          <div
+            className="product-img"
+            style={{
+              backgroundColor: selectedImage && !imgError ? '#ffffff' : 'rgba(255, 255, 255, 0.04)',
+              borderRadius: '12px',
+              padding: selectedImage && !imgError ? '16px' : '0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
+          >
+            {selectedImage && !imgError ? (
               <img
                 src={selectedImage}
                 alt={product.name}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={() => setImgError(true)}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: isOutOfStock ? 'grayscale(45%) opacity(0.8)' : 'none',
+                }}
               />
             ) : (
-              <div style={{ fontSize: '72px' }}>📦</div>
+              <img
+                src="/no-image.svg"
+                alt="Image Not Available"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: isOutOfStock ? 'grayscale(45%) opacity(0.8)' : 'none',
+                }}
+              />
+
             )}
           </div>
 
@@ -125,11 +157,16 @@ export default function ProductDetail() {
                   key={img.id}
                   src={img.image}
                   alt={product.name}
-                  onClick={() => setSelectedImage(img.image)}
+                  onClick={() => {
+                    setImgError(false);
+                    setSelectedImage(img.image);
+                  }}
                   style={{
                     width: 72,
                     height: 72,
-                    objectFit: 'cover',
+                    objectFit: 'contain',
+                    backgroundColor: '#ffffff',
+                    padding: '4px',
                     cursor: 'pointer',
                     borderRadius: '8px',
                     border:
@@ -147,7 +184,7 @@ export default function ProductDetail() {
         <div className="product-info">
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <span className="badge badge-delivered">{product.category_name}</span>
-            {product.stock === 0 && <span className="badge badge-cancelled">Out of Stock</span>}
+            {isOutOfStock && <span className="badge badge-cancelled">Out of Stock</span>}
           </div>
 
           <h1 style={{ marginTop: '12px' }}>{product.name}</h1>
@@ -178,21 +215,49 @@ export default function ProductDetail() {
             {product.description || <span style={{ fontStyle: 'italic' }}>No description provided.</span>}
           </div>
 
-          <p className="text-muted" style={{ marginBottom: '24px' }}>
-            Available Inventory Count: <b style={{ color: 'var(--text)' }}>{product.stock}</b>
-          </p>
+          {!isOutOfStock && (
+            product.stock <= 5 ? (
+              <p style={{ fontSize: '14px', fontWeight: 600, color: '#f59e0b', marginBottom: '20px' }}>
+                Only {product.stock} left in stock — order soon!
+              </p>
+            ) : (
+              <p style={{ fontSize: '14px', fontWeight: 600, color: '#22c55e', marginBottom: '20px' }}>
+                In Stock ({product.stock} available)
+              </p>
+            )
+          )}
 
-          {(!user || user.role === 'customer') && product.stock > 0 && (
-            <button
-              className="btn btn-primary"
-              style={{ padding: '16px 32px', fontSize: '15px' }}
-              onClick={() => {
-                addToCart(product);
-                navigate('/cart');
-              }}
-            >
-              🛒 Add to Shopping Cart
-            </button>
+          {(!user || user.role === 'customer') && (
+            isOutOfStock ? (
+              <button
+                type="button"
+                disabled
+                className="btn"
+                style={{
+                  padding: '14px 28px',
+                  fontSize: '15px',
+                  backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                  color: '#f87171',
+                  cursor: 'not-allowed',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  fontWeight: 600,
+                }}
+              >
+                Out of Stock
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ padding: '16px 32px', fontSize: '15px' }}
+                onClick={() => {
+                  addToCart(product);
+                  navigate('/cart');
+                }}
+              >
+                🛒 Add to Shopping Cart
+              </button>
+            )
           )}
         </div>
       </div>
@@ -230,7 +295,6 @@ export default function ProductDetail() {
                 onChange={e => setComment(e.target.value)}
               />
             </div>
-
             <button className="btn btn-primary btn-sm" disabled={submittingReview}>
               {submittingReview ? 'Submitting...' : 'Submit Review'}
             </button>
