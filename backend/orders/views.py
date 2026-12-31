@@ -9,6 +9,8 @@ from .serializers import OrderSerializer, OrderCreateSerializer
 from django.http import HttpResponse
 from django.utils.html import escape
 from .emails import send_order_status_email
+from django.conf import settings
+import razorpay
 
 class OrderViewSet(mixins.ListModelMixin,
                    mixins.RetrieveModelMixin,
@@ -138,3 +140,61 @@ class OrderViewSet(mixins.ListModelMixin,
         return HttpResponse(html, content_type='text/html')
 
 
+    @action(detail=True, methods=['post'])
+    def create_payment(self, request, pk=None):
+        order = get_object_or_404(self.get_queryset(), pk=pk)
+        if order.payment_method != 'online':
+            return Response(
+                {'detail': 'This order is not an online payment.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if order.payment_status == 'paid':
+            return Response(
+                {'detail': 'Order is already paid.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+        rp_order = client.order.create({
+            'amount': int(order.total_amount * 100),
+            'currency': 'INR',
+            'receipt': f'order_{order.id}',
+        })
+        order.razorpay_order_id = rp_order['id']
+        order.save(update_fields=['razorpay_order_id'])
+        return Response({
+            'key_id': settings.RAZORPAY_KEY_ID,
+            'razorpay_order_id': rp_order['id'],
+            'amount': rp_order['amount'],
+            'currency': rp_order['currency'],
+            'order_id': order.id,
+        })
+
+    @action(detail=True, methods=['post'])
+    def verify_payment(self, request, pk=None):
+        order = get_object_or_404(self.get_queryset(), pk=pk)
+        params = {
+            'razorpay_order_id': request.data.get('razorpay_order_id', ''),
+            'razorpay_payment_id': request.data.get('razorpay_payment_id', ''),
+            'razorpay_signature': request.data.get('razorpay_signature', ''),
+        }
+        if not order.razorpay_order_id or params['razorpay_order_id'] != order.razorpay_order_id:
+            return Response(
+                {'detail': 'Payment does not match this order.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+        try:
+            client.utility.verify_payment_signature(params)
+        except razorpay.errors.SignatureVerificationError:
+            return Response(
+                {'detail': 'Payment verification failed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        order.razorpay_payment_id = params['razorpay_payment_id']
+        order.razorpay_signature = params['razorpay_signature']
+        order.payment_status = 'paid'
+        order.save(update_fields=['razorpay_payment_id', 'razorpay_signature', 'payment_status'])
+        return Response(OrderSerializer(order).data)

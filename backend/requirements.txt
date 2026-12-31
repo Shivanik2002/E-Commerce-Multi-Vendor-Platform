@@ -26,3 +26,5 @@ psycopg-binary==3.3.10
 cloudinary==1.48.0
 django-cloudinary-storage==0.3.0
 django-anymail[brevo]
+razorpay==1.4.2
+setuptools<81

@@ -12,7 +12,9 @@ class Order(models.Model):
     PAYMENT_STATUS  = (('pending', 'Pending'), ('paid', 'Paid'))
     payment_method  = models.CharField(max_length=20, choices=PAYMENT_METHODS, default='cod')
     payment_status  = models.CharField(max_length=20, choices=PAYMENT_STATUS, default='pending')
-
+    razorpay_order_id   = models.CharField(max_length=64, blank=True, default='')
+    razorpay_payment_id = models.CharField(max_length=64, blank=True, default='')
+    razorpay_signature  = models.CharField(max_length=128, blank=True, default='')
     created_at   = models.DateTimeField(auto_now_add=True)
 
     def recalc_status(self):

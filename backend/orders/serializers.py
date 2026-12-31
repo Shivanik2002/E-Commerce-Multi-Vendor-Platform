@@ -32,7 +32,8 @@ class OrderCreateSerializer(serializers.Serializer):
         customer       = self.context['request'].user
         items_data     = validated_data.pop('items')
         payment_method = validated_data.get('payment_method', 'cod')
-        payment_status = 'paid' if payment_method == 'online' else 'pending'
+        payment_status = 'pending'   # online orders become 'paid' only after Razorpay verification
+
 
         with transaction.atomic():                                   # B2: all-or-nothing
             order = Order.objects.create(
